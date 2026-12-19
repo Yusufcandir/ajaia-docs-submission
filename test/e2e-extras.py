@@ -13,7 +13,7 @@ with sync_playwright() as p:
     page.goto(BASE); page.get_by_role("button", name="Alice Johnson").click()
     page.get_by_role("button", name="+ New document").click()
     t = page.get_by_label("Document title"); t.fill(TITLE); t.press("Enter")
-    ed = page.locator(".ProseMirror"); ed.click()
+    ed = page.locator(".paper .ProseMirror"); ed.click()
 
     def save():
         page.wait_for_timeout(900)
@@ -32,13 +32,13 @@ with sync_playwright() as p:
     page.screenshot(path=f"{SHOTS}/7-version-history.png")
     page.once("dialog", lambda d: d.accept())
     dlg.get_by_role("button", name="Restore this version").click()
-    expect(page.locator(".ProseMirror")).to_have_text("First draft")
+    expect(page.locator(".paper .ProseMirror")).to_have_text("First draft")
     page.reload()
-    expect(page.locator(".ProseMirror")).to_have_text("First draft")  # restore persisted
+    expect(page.locator(".paper .ProseMirror")).to_have_text("First draft")  # restore persisted
 
     # export markdown
-    expect(page.locator(".ProseMirror")).to_have_attribute("contenteditable", "true")
-    page.locator(".ProseMirror").click(); page.keyboard.press("Control+End")
+    expect(page.locator(".paper .ProseMirror")).to_have_attribute("contenteditable", "true")
+    page.locator(".paper .ProseMirror").click(); page.keyboard.press("Control+End")
     page.keyboard.press("Enter"); page.get_by_label("Text style").select_option("h2"); page.keyboard.type("Heading")
     page.keyboard.press("Enter"); page.get_by_role("button", name="Bulleted list").click(); page.keyboard.type("alpha\nbeta")
     save()

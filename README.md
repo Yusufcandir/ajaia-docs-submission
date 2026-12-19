@@ -28,6 +28,17 @@ Development with hot reload (two terminals): `npm run dev:server` and `npm run d
 
 Sign-in is **mocked on purpose**: click an account on the login screen (no password). Tokens are real server-side sessions; every API call is authorized against them.
 
+## Demo data (pre-loaded)
+
+On first boot with an empty database the app seeds realistic demo content, so reviewers don't start from a blank screen (it is recreated automatically after any reset on free hosting; disable with `SEED_DEMO=0`):
+
+| Owner | Document | Shared with |
+|---|---|---|
+| Alice | **Q1 Launch Plan** (headings, bold/italic/underline, lists; 2 earlier versions in History) | Bob — can edit |
+| Alice | meeting-notes (as if imported from `.md`) | nobody (private) |
+| Alice | project-spec (as if imported from `.docx`) | Bob — view only |
+| Bob | **Roadmap ideas (from Bob)** | Alice — can edit, Carol — view only |
+
 ## Demonstrating sharing (2 minutes)
 
 1. Sign in as **Alice** → *New document*, type something, rename it.
@@ -49,13 +60,15 @@ Sign-in is **mocked on purpose**: click an account on the login screen (no passw
 ## Tests
 
 ```bash
-npm test                              # 10 API tests (node:test): auth, CRUD + formatting round-trip,
+npm test                              # 11 API tests (node:test): auth, CRUD + formatting round-trip,
                                       # validation/XSS, sharing roles & revocation, import, upload errors,
-                                      # version history (snapshot/preview/restore/permissions), Markdown export
-# optional browser E2E (Playwright + Chrome) against a running server started with VERSION_INTERVAL_MS=0:
+                                      # version history (snapshot/preview/restore/permissions), Markdown export, demo seed
+# optional browser E2E (Playwright + Chrome). Start the server on a fresh DB with SEED_DEMO=0 VERSION_INTERVAL_MS=0 for these three:
 python3 test/e2e.py http://localhost:3000
 python3 test/e2e-extras.py http://localhost:3000   # history + export + print stylesheet
-python3 test/screenshots.py http://localhost:3000  # regenerates screenshots/ (use a fresh DB)
+python3 test/screenshots.py http://localhost:3000  # regenerates screenshots 01-22 (fresh DB)
+# screenshots 23-25 (seeded demo data): start a fresh DB WITHOUT SEED_DEMO=0, then:
+python3 test/seeded-shots.py http://localhost:3000
 ```
 
 ## Deployment
@@ -68,6 +81,6 @@ A `Dockerfile` and `render.yaml` are included (Render free tier, or any Docker h
 - Mocked authentication (seeded users, no passwords) and sharing only with existing users.
 - Import is conversion into a new doc (`.docx` keeps headings, bold/italic, lists; images/tables/styles are dropped). No attachments storage.
 - No comments/suggestion mode or live presence indicators. PDF export relies on the browser's print-to-PDF rather than server-side rendering.
-- Env vars: `PORT`, `DB_PATH`, `VERSION_INTERVAL_MS` (snapshot throttle, default 300000; set `0` to demo history instantly).
+- Env vars: `PORT`, `DB_PATH`, `SEED_DEMO` (set `0` to skip demo data), `VERSION_INTERVAL_MS` (snapshot throttle, default 300000; set `0` to demo history instantly).
 
 See `ARCHITECTURE.md` for the reasoning and next steps.
