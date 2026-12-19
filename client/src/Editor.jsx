@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import { api } from './api.js';
 import ShareDialog from './ShareDialog.jsx';
+import HistoryDialog from './HistoryDialog.jsx';
 
 export default function Editor({ id }) {
   const [doc, setDoc] = useState(null);
@@ -11,6 +12,7 @@ export default function Editor({ id }) {
   const [status, setStatus] = useState('saved'); // saved | dirty | saving | error
   const [error, setError] = useState('');
   const [sharing, setSharing] = useState(false);
+  const [history, setHistory] = useState(false);
   const timer = useRef();
   const pending = useRef({});
   const lastHtml = useRef(null); // HTML as last loaded/queued; used to ignore no-op updates
@@ -77,6 +79,20 @@ export default function Editor({ id }) {
     if (t !== doc.title) { setDoc({ ...doc, title: t }); queue({ title: t }); }
   };
 
+  const exportMd = async () => {
+    await flush();
+    try {
+      const res = await fetch(`/api/documents/${id}/export?format=md`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Export failed');
+      const url = URL.createObjectURL(await res.blob());
+      Object.assign(document.createElement('a'), { href: url, download: `${doc.title}.md` }).click();
+      URL.revokeObjectURL(url);
+    } catch (e) { setError(e.message); }
+  };
+  const exportPdf = async () => { await flush(); window.print(); }; // browser "Save as PDF"; print CSS shows only the page
+  const openHistory = async () => { await flush(); setHistory(true); };
+  const restored = (d) => { pending.current = {}; setDoc(d); setTitle(d.title); setHistory(false); setStatus('saved'); };
+
   if (!doc) return <main className="page">{error ? <div className="error" role="alert">{error} <a href="#/">Back to documents</a></div> : <p className="muted">Loading…</p>}</main>;
 
   const label = { saved: 'All changes saved', dirty: 'Unsaved changes…', saving: 'Saving…', error: 'Save failed — will retry on next edit' }[status];
@@ -91,6 +107,14 @@ export default function Editor({ id }) {
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
         <span className={`save-status ${status}`} data-testid="save-status">{canEdit ? label : 'View only'}</span>
+        <button className="btn" onClick={openHistory}>History</button>
+        <details className="menu">
+          <summary className="btn">Export ▾</summary>
+          <div className="menu-items">
+            <button onClick={(e) => { e.currentTarget.closest('details').open = false; exportMd(); }}>Markdown (.md)</button>
+            <button onClick={(e) => { e.currentTarget.closest('details').open = false; exportPdf(); }}>PDF (print dialog)</button>
+          </div>
+        </details>
         {doc.role === 'owner'
           ? <button className="btn primary" onClick={() => setSharing(true)}>Share</button>
           : <span className="badge shared">Shared by {doc.owner.name} · {doc.role === 'editor' ? 'can edit' : 'view only'}</span>}
@@ -98,7 +122,9 @@ export default function Editor({ id }) {
       {error && <div className="error" role="alert">{error}</div>}
       {canEdit && <Toolbar editor={editor} />}
       {!canEdit && <div className="notice">You have view-only access to this document.</div>}
+      <h1 className="print-title">{doc.title}</h1>
       <EditorContent editor={editor} className="paper" data-testid="editor" />
+      {history && <HistoryDialog docId={id} canRestore={canEdit} onClose={() => setHistory(false)} onRestored={restored} />}
       {sharing && <ShareDialog docId={id} onClose={() => setSharing(false)} />}
     </main>
   );

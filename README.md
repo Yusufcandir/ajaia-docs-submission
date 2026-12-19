@@ -41,14 +41,21 @@ Sign-in is **mocked on purpose**: click an account on the login screen (no passw
 - **Formatting:** bold, italic, underline, headings 1–3, bulleted and numbered lists, undo/redo. Stored as sanitized HTML, so formatting round-trips.
 - **File import:** `.txt`, `.md`, `.docx` (max 2 MB) → becomes a **new editable document**. Supported types are stated in the UI; other types are rejected with a clear message.
 - **Sharing:** owner + per-user role (**editor** / **viewer**), change or revoke access, clear "Owned by you" vs "Shared by X · can edit/view only" labels.
+- **Version history (stretch):** automatic snapshot of the pre-edit state at most every 5 minutes while editing, plus one before every restore (so restore is undoable). **History** button → list with author/time, preview, **Restore** (editors/owner only; viewers can preview). Last 50 versions kept per document.
+- **Export (stretch):** **Export ▾ → Markdown (.md)** (server-side HTML→Markdown; underline kept as inline `<u>`) and **PDF** (opens the browser print dialog with a print stylesheet showing only the document; choose *Save as PDF*). Available to anyone with access, including view-only users.
+- **Role-based sharing (stretch, already part of the core model):** per-user *editor* / *viewer*, changeable and revocable.
 - **Validation/errors:** title length/emptiness, content type/size, role values, unknown users, unsupported/corrupt/oversized uploads, HTML sanitization (script/handler stripping), 401/403/404 handling surfaced in the UI.
 
 ## Tests
 
 ```bash
-npm test                              # 7 API tests (node:test): auth, CRUD + formatting round-trip,
-                                      # validation/XSS, sharing roles & revocation, import, upload errors
-python3 test/e2e.py http://localhost:3000   # optional browser E2E (Playwright + Chrome) against a running server
+npm test                              # 10 API tests (node:test): auth, CRUD + formatting round-trip,
+                                      # validation/XSS, sharing roles & revocation, import, upload errors,
+                                      # version history (snapshot/preview/restore/permissions), Markdown export
+# optional browser E2E (Playwright + Chrome) against a running server started with VERSION_INTERVAL_MS=0:
+python3 test/e2e.py http://localhost:3000
+python3 test/e2e-extras.py http://localhost:3000   # history + export + print stylesheet
+python3 test/screenshots.py http://localhost:3000  # regenerates screenshots/ (use a fresh DB)
 ```
 
 ## Deployment
@@ -60,6 +67,7 @@ A `Dockerfile` and `render.yaml` are included (Render free tier, or any Docker h
 - No real-time co-editing: last write wins if two people edit the same doc simultaneously.
 - Mocked authentication (seeded users, no passwords) and sharing only with existing users.
 - Import is conversion into a new doc (`.docx` keeps headings, bold/italic, lists; images/tables/styles are dropped). No attachments storage.
-- No export, comments, or version history.
+- No comments/suggestion mode or live presence indicators. PDF export relies on the browser's print-to-PDF rather than server-side rendering.
+- Env vars: `PORT`, `DB_PATH`, `VERSION_INTERVAL_MS` (snapshot throttle, default 300000; set `0` to demo history instantly).
 
 See `ARCHITECTURE.md` for the reasoning and next steps.

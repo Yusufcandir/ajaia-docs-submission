@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { newId, newToken, now } from './db.js';
-import { clean, fileToHtml, SUPPORTED } from './content.js';
+import { clean, fileToHtml, SUPPORTED, htmlToMarkdown } from './content.js';
 
 const MAX_UPLOAD = 2 * 1024 * 1024;
 const MAX_TITLE = 200;
@@ -12,7 +12,10 @@ const MAX_CONTENT = 1_000_000;
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-export function createApp(db) {
+const VERSION_INTERVAL_MS = 5 * 60 * 1000; // snapshot at most once per interval while editing
+const MAX_VERSIONS = 50;
+
+export function createApp(db, { versionIntervalMs = VERSION_INTERVAL_MS } = {}) {
   const app = express();
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD } });
   app.use(express.json({ limit: '2mb' }));
@@ -36,6 +39,13 @@ export function createApp(db) {
     shares: db.prepare('SELECT u.id AS user_id, u.name, u.email, s.role FROM shares s JOIN users u ON u.id = s.user_id WHERE s.document_id = ? ORDER BY u.name'),
     upsertShare: db.prepare(`INSERT INTO shares (document_id, user_id, role) VALUES (?,?,?)
       ON CONFLICT(document_id, user_id) DO UPDATE SET role = excluded.role`),
+    insVersion: db.prepare('INSERT INTO versions (id, document_id, title, content, created_at, created_by) VALUES (?,?,?,?,?,?)'),
+    lastVersion: db.prepare('SELECT created_at FROM versions WHERE document_id = ? ORDER BY created_at DESC LIMIT 1'),
+    versions: db.prepare(`SELECT v.id, v.title, v.created_at, u.name AS author FROM versions v JOIN users u ON u.id = v.created_by
+      WHERE v.document_id = ? ORDER BY v.created_at DESC LIMIT ${MAX_VERSIONS}`),
+    version: db.prepare('SELECT * FROM versions WHERE id = ? AND document_id = ?'),
+    pruneVersions: db.prepare(`DELETE FROM versions WHERE document_id = ? AND id NOT IN
+      (SELECT id FROM versions WHERE document_id = ? ORDER BY created_at DESC LIMIT ${MAX_VERSIONS})`),
     delShare: db.prepare('DELETE FROM shares WHERE document_id = ? AND user_id = ?'),
   };
 
@@ -93,6 +103,13 @@ export function createApp(db) {
     return clean(c);
   }
 
+  // Store the *current* state of a document as a version (before it is overwritten).
+  function snapshot(doc, userId) {
+    if (!doc.content) return; // nothing worth keeping for an empty doc
+    q.insVersion.run(newId(), doc.id, doc.title, doc.content, now(), userId);
+    q.pruneVersions.run(doc.id, doc.id);
+  }
+
   // ---- documents ----
   app.get('/api/documents', (req, res) => {
     res.json({ owned: q.owned.all(req.user.id), shared: q.shared.all(req.user.id) });
@@ -115,6 +132,11 @@ export function createApp(db) {
     const { doc } = load(req, { need: 'editor' });
     const title = req.body?.title === undefined ? doc.title : validateTitle(req.body.title);
     const content = req.body?.content === undefined ? doc.content : validateContent(req.body.content);
+    // Throttled auto-snapshot: keep the pre-edit state if the last snapshot is old enough.
+    if (content !== doc.content) {
+      const last = q.lastVersion.get(doc.id);
+      if (!last || Date.now() - Date.parse(last.created_at) >= versionIntervalMs) snapshot(doc, req.user.id);
+    }
     const t = now();
     q.updDoc.run(title, content, t, doc.id);
     res.json({ id: doc.id, title, updated_at: t });
@@ -124,6 +146,39 @@ export function createApp(db) {
     const { doc } = load(req, { need: 'owner' });
     q.delDoc.run(doc.id);
     res.status(204).end();
+  });
+
+  // ---- version history ----
+  app.get('/api/documents/:id/versions', (req, res) => {
+    const { doc } = load(req);
+    res.json(q.versions.all(doc.id));
+  });
+  app.get('/api/documents/:id/versions/:vid', (req, res) => {
+    const { doc } = load(req);
+    const v = q.version.get(req.params.vid, doc.id);
+    if (!v) throw httpError(404, 'Version not found');
+    res.json({ id: v.id, title: v.title, content: v.content, created_at: v.created_at });
+  });
+  app.post('/api/documents/:id/versions/:vid/restore', (req, res) => {
+    const { doc } = load(req, { need: 'editor' });
+    const v = q.version.get(req.params.vid, doc.id);
+    if (!v) throw httpError(404, 'Version not found');
+    snapshot(doc, req.user.id); // restoring is itself undoable
+    q.updDoc.run(v.title, v.content, now(), doc.id);
+    const fresh = load(req);
+    res.json(present(fresh.doc, fresh.role));
+  });
+
+  // ---- export (any role with access) ----
+  app.get('/api/documents/:id/export', (req, res) => {
+    const { doc } = load(req);
+    const safe = doc.title.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'document';
+    const format = req.query.format ?? 'md';
+    if (format === 'md') {
+      res.set({ 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(safe)}.md` });
+      return res.send(`# ${doc.title}\n\n${htmlToMarkdown(doc.content)}\n`);
+    }
+    throw httpError(400, 'Unsupported export format. Use format=md (PDF is produced client-side via print).');
   });
 
   // ---- sharing (owner only) ----

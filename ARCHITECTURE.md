@@ -20,11 +20,16 @@ React (Vite) ──fetch /api──▶ Express ──▶ node:sqlite (users, ses
 - **Autosave:** 700 ms debounce, status indicator, failed saves keep the pending patch for retry; no-op updates (identical HTML) are ignored so merely opening a document never writes.
 - **Safety:** HTML allowlist sanitization on every write and import (no scripts/attributes/images), upload size cap (2 MB), JSON body cap, parameterized SQL.
 
+## Stretch features (kept small, built on the core model)
+- **Version history:** `versions(document_id, title, content, created_by, created_at)`. The server snapshots the *pre-edit* state inside the existing PATCH path, throttled (default 5 min) and skipped for no-op saves; restore snapshots the current state first so it is undoable. Reuses the same `load(req,{need})` authorization (viewer can read history, editor can restore). Capped at 50 per document.
+- **Export:** Markdown is generated server-side (turndown + two rules so Tiptap's `<li><p>` renders as tight `- a` / `1. a` lists); PDF uses a print stylesheet + the browser's "Save as PDF" — zero dependencies and no headless-Chrome service to host for free.
+- Chosen over comments/presence because they extend the existing data model and permissions without new infrastructure (no websockets).
+
 ## Deliberately deprioritized
-Real-time collaboration/conflict resolution (last write wins), real auth/invites, attachments storage, export, comments, version history, fine-grained text size/fonts (headings cover "size variation").
+Real-time collaboration/conflict resolution (last write wins), real auth/invites, attachments storage, comments/suggestions, presence indicators, fine-grained text size/fonts (headings cover "size variation").
 
 ## With another 2–4 hours
-1. Version history (snapshot on save interval) and Markdown/PDF export.
+1. Server-rendered PDF export; named/pinned versions and a diff view in history.
 2. Optimistic concurrency (`updated_at` precondition → "document changed, reload/merge" prompt) as a cheap guard before real-time.
 3. Yjs + websocket presence for live collaboration indicators.
 4. Real auth (magic link) and link-based sharing; Postgres for multi-instance deploys.

@@ -18,7 +18,8 @@
     "mammoth": "^1.13.1",
     "marked": "^18.4.2",
     "multer": "^2.5.0",
-    "sanitize-html": "^2.19.0"
+    "sanitize-html": "^2.19.0",
+    "turndown": "^7.2.5"
   },
   "devDependencies": {
     "@tiptap/extension-underline": "^3.35.3",

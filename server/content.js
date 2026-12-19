@@ -1,6 +1,7 @@
 import sanitizeHtml from 'sanitize-html';
 import { marked } from 'marked';
 import mammoth from 'mammoth';
+import TurndownService from 'turndown';
 
 // Only the tags the editor can produce are allowed; everything else is stripped.
 const ALLOWED = {
@@ -37,3 +38,22 @@ export async function fileToHtml(name, buffer) {
   }
   return clean(html);
 }
+
+const turndown = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
+turndown.addRule('underline', { filter: ['u'], replacement: (c) => `<u>${c}</u>` }); // Markdown has no underline; keep inline HTML
+// Tiptap wraps list-item text in <p>; unwrap it so lists come out tight ("- a", "1. a") instead of loose/indented.
+turndown.addRule('liParagraph', { filter: (n) => n.nodeName === 'P' && n.parentNode?.nodeName === 'LI', replacement: (c, n) => c + (n.nextSibling ? '\n' : '') });
+turndown.addRule('tightListItem', {
+  filter: 'li',
+  replacement(content, node, options) {
+    const body = content.replace(/^\n+/, '').replace(/\n+$/, '').replace(/\n/g, '\n  ');
+    const parent = node.parentNode;
+    let prefix = `${options.bulletListMarker} `;
+    if (parent.nodeName === 'OL') {
+      const start = Number(parent.getAttribute('start')) || 1;
+      prefix = `${start + Array.prototype.indexOf.call(parent.children, node)}. `;
+    }
+    return prefix + body + (node.nextSibling ? '\n' : '');
+  },
+});
+export const htmlToMarkdown = (html) => turndown.turndown(html || '');

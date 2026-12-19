@@ -32,6 +32,15 @@ export function openDb(file = process.env.DB_PATH || './data/app.db') {
       role TEXT NOT NULL CHECK (role IN ('viewer','editor')),
       PRIMARY KEY (document_id, user_id)
     );
+    CREATE TABLE IF NOT EXISTS versions (
+      id TEXT PRIMARY KEY,
+      document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      created_by TEXT NOT NULL REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_versions_doc ON versions(document_id, created_at);
   `);
   const ins = db.prepare('INSERT OR IGNORE INTO users (id, name, email) VALUES (?,?,?)');
   for (const u of SEED_USERS) ins.run(randomUUID(), u.name, u.email);
