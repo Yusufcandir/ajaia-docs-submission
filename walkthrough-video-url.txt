@@ -1,0 +1,2 @@
+PASTE LOOM / YOUTUBE (UNLISTED) URL HERE
+Suggested 3-5 min outline: main flow (login Alice → create → format → autosave → reload) → import a .md/.docx → share with Bob (viewer, then editor) → switch to Bob (labels, read-only) → Carol sees nothing → scope cuts → key decisions (server-side authz, sanitized HTML, node:sqlite) → how AI helped (see AI_WORKFLOW.md).
